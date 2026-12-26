@@ -6,6 +6,8 @@
 
 冰箱看板已拆分到独立插件：[luci-app-itemized-kindle](https://github.com/ariwori/luci-app-itemized-kindle)。
 
+从包含看板的旧版本升级时，请先更新本插件到当前服务管理版本，再安装看板插件。
+
 ![Itemized 服务管理](screenshots/itemized-service.png)
 
 ## 功能

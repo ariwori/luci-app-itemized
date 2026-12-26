@@ -1,0 +1,22 @@
+{
+	"luci-app-itemized": {
+		"description": "Grant access to the Itemized service management page",
+		"read": {
+			"ubus": {
+				"service": [ "list" ]
+			},
+			"file": {
+				"/etc/init.d/itemized enabled": [ "exec" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/etc/init.d/itemized start": [ "exec" ],
+				"/etc/init.d/itemized stop": [ "exec" ],
+				"/etc/init.d/itemized restart": [ "exec" ],
+				"/etc/init.d/itemized enable": [ "exec" ],
+				"/etc/init.d/itemized disable": [ "exec" ]
+			}
+		}
+	}
+}

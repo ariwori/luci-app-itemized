@@ -16,6 +16,8 @@ chown root:root \
     /usr/local/bin/itemized-kindle-locations.sh \
     /usr/local/bin/itemized-kindle-pair-start.sh \
     /usr/local/bin/itemized-kindle-pair-poll.sh \
+    /usr/local/bin/itemized-kindle-board-enable.sh \
+    /usr/local/bin/itemized-kindle-board-disable.sh \
     /usr/local/lib/itemized-kindle/luci-api.sh
 chmod 644 \
     /www/luci-static/resources/view/itemized.js \
@@ -26,7 +28,9 @@ chmod 755 \
     /usr/local/bin/itemized-kindle-status.sh \
     /usr/local/bin/itemized-kindle-locations.sh \
     /usr/local/bin/itemized-kindle-pair-start.sh \
-    /usr/local/bin/itemized-kindle-pair-poll.sh
+    /usr/local/bin/itemized-kindle-pair-poll.sh \
+    /usr/local/bin/itemized-kindle-board-enable.sh \
+    /usr/local/bin/itemized-kindle-board-disable.sh
 rm -f /tmp/luci-indexcache*
 /etc/init.d/rpcd reload
 '

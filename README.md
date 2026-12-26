@@ -1,6 +1,6 @@
 # luci-app-itemized
 
-给 ImmortalWrt / OpenWrt 的 LuCI 添加一个 **Itemized 服务管理页**，并集成 Kindle 冰箱看板的状态、刷新、显示位置、API 地址和 Token 配对。
+给 ImmortalWrt / OpenWrt 的 LuCI 添加一个 **Itemized 服务管理页**，并集成 Kindle 冰箱看板的启停、状态、刷新、显示位置、API 地址和 Token 配对。
 
 ![Itemized 服务管理](screenshots/itemized-service.png)
 
@@ -16,6 +16,7 @@
 - 在页面中通过浏览器配对获取 Personal API Token
 - 配置 Itemized API 地址（Base URL）和 HTTPS 自签证书选项
 - 立即重新生成冰箱看板
+- 启用/停用冰箱看板：停用后停止生成，8081 返回带自动重试的停用页
 - 选择冰箱看板显示的根位置；看板显示该位置及其所有子位置，标题自动生成
 - 状态每 10 秒自动刷新
 
@@ -26,6 +27,7 @@
   - `/usr/local/bin/itemized-kindle-render.sh`
   - `/usr/local/lib/itemized-kindle/data.jq` 和 `render.jq`
   - `/srv/itemized-kindle/index.html`
+  - `/srv/itemized-kindle/disabled.html`
   - Nginx 8081 的 `/etc/nginx/conf.d/itemized-kindle.conf`
   - `/etc/config/itemized_kindle`（由看板安装脚本创建）
 - 已配置 Itemized API Token：`/etc/itemized-kindle/api-token`（权限 `600`）
@@ -51,9 +53,9 @@ Kindle 端的全屏显示、防休眠和退出由 Kindle 图书馆中的“冰�
 tar -C htdocs -cf - luci-static | ssh root@192.168.50.2 'tar -xf - -C /www'
 tar -C root -cf - usr | ssh root@192.168.50.2 'tar -xf - -C /'
 ssh root@192.168.50.2 '
-chown root:root /www/luci-static/resources/view/itemized.js /usr/share/luci/menu.d/luci-app-itemized.json /usr/share/rpcd/acl.d/luci-app-itemized.json /usr/local/lib/itemized-kindle/luci-api.sh /usr/local/bin/itemized-kindle-status.sh /usr/local/bin/itemized-kindle-locations.sh /usr/local/bin/itemized-kindle-pair-start.sh /usr/local/bin/itemized-kindle-pair-poll.sh
+chown root:root /www/luci-static/resources/view/itemized.js /usr/share/luci/menu.d/luci-app-itemized.json /usr/share/rpcd/acl.d/luci-app-itemized.json /usr/local/lib/itemized-kindle/luci-api.sh /usr/local/bin/itemized-kindle-status.sh /usr/local/bin/itemized-kindle-locations.sh /usr/local/bin/itemized-kindle-pair-start.sh /usr/local/bin/itemized-kindle-pair-poll.sh /usr/local/bin/itemized-kindle-board-enable.sh /usr/local/bin/itemized-kindle-board-disable.sh
 chmod 644 /www/luci-static/resources/view/itemized.js /usr/share/luci/menu.d/luci-app-itemized.json /usr/share/rpcd/acl.d/luci-app-itemized.json /usr/local/lib/itemized-kindle/luci-api.sh
-chmod 755 /usr/local/bin/itemized-kindle-status.sh /usr/local/bin/itemized-kindle-locations.sh /usr/local/bin/itemized-kindle-pair-start.sh /usr/local/bin/itemized-kindle-pair-poll.sh
+chmod 755 /usr/local/bin/itemized-kindle-status.sh /usr/local/bin/itemized-kindle-locations.sh /usr/local/bin/itemized-kindle-pair-start.sh /usr/local/bin/itemized-kindle-pair-poll.sh /usr/local/bin/itemized-kindle-board-enable.sh /usr/local/bin/itemized-kindle-board-disable.sh
 rm -f /tmp/luci-indexcache*
 /etc/init.d/rpcd reload
 '
@@ -88,6 +90,26 @@ make package/luci-app-itemized/compile V=s
 
 重新获取 Token 会替换路由器上的 Token 文件，但不会自动吊销 Itemized 里旧的 Token；需要时可在 Itemized 的 API Tokens 中手动吊销。配对页面使用 Itemized 的 `BASE_URL`（当 API 地址是本机回环地址时）或配置的 API 地址生成。
 
+## 看板启停
+
+“冰箱看板”区域新增“看板状态”和“看板操作”：
+
+- **停用看板**：创建 `/etc/itemized-kindle.disabled`。渲染脚本立即停止生成，8081 返回 HTTP 503 和停用页；停用页每 60 秒自动重试。
+- **启用看板**：删除标记并立即重新生成。只有生成成功才会保持启用；API 或 Token 失败时会恢复停用标记并报错。
+- 看板停用时，“立即刷新”不可用；保存 API 地址、Token 配对等设置仍然可用。
+- 控制的是路由器端看板。Kindle 设备上已经打开的全屏应用不会远程退出，会在下一次 60 秒刷新时显示停用页；Kindle 的睡眠/退出仍需在设备上操作。
+
+停用时的 Kindle 页面：
+
+![看板已停用](screenshots/board-disabled.png)
+
+启用/停用脚本是：
+
+- `/usr/local/bin/itemized-kindle-board-enable.sh`
+- `/usr/local/bin/itemized-kindle-board-disable.sh`
+
+它们依赖看板生成器支持 `/etc/itemized-kindle.disabled` 标记、Nginx 配置和 `disabled.html`。
+
 ## 冰箱看板配置
 
 配置保存在 `/etc/config/itemized_kindle`：
@@ -105,7 +127,7 @@ config board 'board'
 
 看板根位置和普通子位置归入“冷藏”；所选根位置自身或子树中任意位置 `is_freezer=1` 时，其位置及以下归入“冷冻”。页面标题由所选位置的父位置名和位置名拼接生成。
 
-位置列表和 API 状态均通过 Itemized API 查询，插件不再直接访问 Itemized 数据库。保存设置后会立即调用 `/usr/local/bin/itemized-kindle-render.sh` 重新生成看板。
+位置列表和 API 状态均通过 Itemized API 查询，插件不再直接访问 Itemized 数据库。看板启用时，保存设置会立即调用 `/usr/local/bin/itemized-kindle-render.sh` 重新生成看板；停用时只保存设置。
 
 ## 工作方式
 
@@ -115,6 +137,7 @@ config board 'board'
 - 位置列表通过 `GET /api/locations` 获取
 - Token 通过 `/api/auth/pairing` 浏览器配对流程获取
 - 看板生成通过 `/usr/local/bin/itemized-kindle-render.sh` 调用 Itemized API 完成
+- 看板启停通过 `/etc/itemized-kindle.disabled` 标记控制
 - API 地址、HTTPS 选项和显示位置通过 UCI `itemized_kindle` 管理
 
 API Token 文件只被 root 运行的脚本读取，LuCI 页面不会显示 Token 明文。ACL 仅授予上述需要的服务操作、脚本执行和 `itemized_kindle` UCI 读写权限。

@@ -13,6 +13,8 @@ const BOARD_LOCATIONS_SCRIPT = '/usr/local/bin/itemized-kindle-locations.sh';
 const BOARD_RENDER_SCRIPT = '/usr/local/bin/itemized-kindle-render.sh';
 const BOARD_PAIR_START_SCRIPT = '/usr/local/bin/itemized-kindle-pair-start.sh';
 const BOARD_PAIR_POLL_SCRIPT = '/usr/local/bin/itemized-kindle-pair-poll.sh';
+const BOARD_ENABLE_SCRIPT = '/usr/local/bin/itemized-kindle-board-enable.sh';
+const BOARD_DISABLE_SCRIPT = '/usr/local/bin/itemized-kindle-board-disable.sh';
 const BOARD_CONFIG = 'itemized_kindle';
 const BOARD_SECTION = 'board';
 const DEFAULT_API_URL = 'http://127.0.0.1:8080';
@@ -73,7 +75,8 @@ function emptyBoardStatus() {
 		crond: false,
 		nginx: false,
 		api: false,
-		token: false
+		token: false,
+		enabled: true
 	};
 }
 
@@ -93,6 +96,7 @@ function getBoardStatus() {
 		status.nginx = (values.nginx === '1');
 		status.api = (values.api === '1');
 		status.token = (values.token === '1');
+		status.enabled = (values.enabled !== '0');
 		return status;
 	}).catch(function() {
 		return emptyBoardStatus();
@@ -187,6 +191,7 @@ return view.extend({
 		this.pairing = false;
 		this.pairPollFn = null;
 		this.boardSaving = false;
+		this.boardToggling = false;
 
 		this.nodes = {
 			status: E('span', { 'id': 'itemized-service-status' }),
@@ -196,6 +201,7 @@ return view.extend({
 			boardUrl: E('a', { 'id': 'itemized-kindle-url', 'target': '_blank', 'rel': 'noopener noreferrer' }),
 			boardApi: E('span', { 'id': 'itemized-kindle-api' }),
 			boardToken: E('span', { 'id': 'itemized-kindle-token' }),
+			boardEnabled: E('span', { 'id': 'itemized-kindle-enabled' }),
 			boardPage: E('span', { 'id': 'itemized-kindle-page' }),
 			boardAutorefresh: E('span', { 'id': 'itemized-kindle-autorefresh' }),
 			boardNginx: E('span', { 'id': 'itemized-kindle-nginx' }),
@@ -250,6 +256,13 @@ return view.extend({
 
 		var boardRefreshButton = actionButton('立即刷新', 'handleBoardRender', null, 'action');
 		boardRefreshButton.id = 'itemized-kindle-refresh';
+		this.nodes.boardRefreshButton = boardRefreshButton;
+
+		this.nodes.boardEnableButton = actionButton('启用看板', 'handleBoardEnable', null, 'apply');
+		this.nodes.boardEnableButton.id = 'itemized-kindle-enable';
+
+		this.nodes.boardDisableButton = actionButton('停用看板', 'handleBoardDisable', null, 'negative');
+		this.nodes.boardDisableButton.id = 'itemized-kindle-disable';
 
 		var boardSaveButton = actionButton('保存并刷新', 'handleBoardSave', null, 'apply');
 		boardSaveButton.id = 'itemized-kindle-save';
@@ -325,14 +338,23 @@ return view.extend({
 				E('table', { 'class': 'table' }, [
 					valueRow('访问地址', this.nodes.boardUrl),
 					valueRow('数据源', this.nodes.boardApi),
+					valueRow('看板状态', this.nodes.boardEnabled),
 					valueRow('页面状态', this.nodes.boardPage),
 					valueRow('自动刷新', this.nodes.boardAutorefresh),
 					valueRow('Nginx 8081', this.nodes.boardNginx),
 					valueRow('最近生成', this.nodes.boardUpdated),
-					valueRow('看板操作', boardRefreshButton)
+					valueRow('看板操作', E('div', {}, [
+						boardRefreshButton,
+						' ',
+						this.nodes.boardEnableButton,
+						' ',
+						this.nodes.boardDisableButton
+					]))
 				]),
 				E('div', { 'class': 'cbi-value-description', 'style': 'margin-top: 8px' }, [
-					'页面每 60 秒自动刷新；Kindle 端的全屏和防休眠由 Kindle 图书馆中的“冰箱看板”条目控制。'
+					'页面每 60 秒自动刷新；Kindle 端的全屏和防休眠由 Kindle 图书馆中的“冰箱看板”条目控制。',
+					E('br'),
+					'停用看板会停止生成并在 8081 返回停用页，Kindle 会在下次刷新时看到；启用后会立即重新生成。'
 				])
 			]),
 			E('div', { 'class': 'cbi-section' }, [
@@ -475,12 +497,18 @@ return view.extend({
 		if (status.error) {
 			setBadge(this.nodes.boardApi, '读取失败', 'error');
 			setBadge(this.nodes.boardToken, '—', 'off');
+			setBadge(this.nodes.boardEnabled, '读取失败', 'error');
 			setBadge(this.nodes.boardPage, '读取失败', 'error');
 			setBadge(this.nodes.boardAutorefresh, '—', 'off');
 			setBadge(this.nodes.boardNginx, '—', 'off');
 			this.nodes.boardUpdated.textContent = '—';
+			this.nodes.boardRefreshButton.disabled = true;
+			this.nodes.boardEnableButton.disabled = true;
+			this.nodes.boardDisableButton.disabled = true;
 			return;
 		}
+
+		var boardEnabled = (status.enabled !== false);
 
 		if (status.api)
 			setBadge(this.nodes.boardApi, 'API 正常', 'ok');
@@ -490,20 +518,35 @@ return view.extend({
 			setBadge(this.nodes.boardApi, 'Token 未配置', 'off');
 
 		setBadge(this.nodes.boardToken, status.token ? '已配置' : '未配置', status.token ? 'ok' : 'off');
-		setBadge(this.nodes.boardPage, status.exists ? '已生成' : '未生成', status.exists ? 'ok' : 'off');
+		setBadge(this.nodes.boardEnabled, boardEnabled ? '已启用' : '已停用', boardEnabled ? 'ok' : 'off');
 
-		if (status.cronjob && status.crond)
-			setBadge(this.nodes.boardAutorefresh, '已启用（每分钟）', 'ok');
-		else if (status.cronjob && !status.crond)
-			setBadge(this.nodes.boardAutorefresh, '异常：cron 未运行', 'error');
-		else
-			setBadge(this.nodes.boardAutorefresh, '未启用', 'off');
+		if (!boardEnabled) {
+			setBadge(this.nodes.boardPage, '已停用', 'off');
+			setBadge(this.nodes.boardAutorefresh, '已停止', 'off');
+			setBadge(this.nodes.boardNginx, status.nginx ? '监听中（停用页）' : '未监听', status.nginx ? 'off' : 'error');
+		}
+		else {
+			setBadge(this.nodes.boardPage, status.exists ? '已生成' : '未生成', status.exists ? 'ok' : 'off');
 
-		setBadge(this.nodes.boardNginx, status.nginx ? '监听中' : '未监听', status.nginx ? 'ok' : 'error');
+			if (status.cronjob && status.crond)
+				setBadge(this.nodes.boardAutorefresh, '已启用（每分钟）', 'ok');
+			else if (status.cronjob && !status.crond)
+				setBadge(this.nodes.boardAutorefresh, '异常：cron 未运行', 'error');
+			else
+				setBadge(this.nodes.boardAutorefresh, '未启用', 'off');
+
+			setBadge(this.nodes.boardNginx, status.nginx ? '监听中' : '未监听', status.nginx ? 'ok' : 'error');
+		}
+
 		this.nodes.boardUpdated.textContent = status.updated || '—';
 
 		if (this.nodes.boardPairButton && !this.pairing)
 			this.nodes.boardPairButton.textContent = status.token ? '重新获取 Token' : '获取 Token';
+
+		var busy = this.boardToggling || this.boardSaving;
+		this.nodes.boardRefreshButton.disabled = busy || !boardEnabled;
+		this.nodes.boardEnableButton.disabled = busy || boardEnabled;
+		this.nodes.boardDisableButton.disabled = busy || !boardEnabled;
 	},
 
 	refreshStatus: function() {
@@ -609,6 +652,11 @@ return view.extend({
 	},
 
 	renderBoard: function(successMessage) {
+		if (this.latestBoardStatus && this.latestBoardStatus.enabled === false) {
+			ui.addNotification(null, E('p', {}, [ '看板当前已停用；请先启用看板。' ]), 'info');
+			return;
+		}
+
 		return fs.exec(BOARD_RENDER_SCRIPT).then(L.bind(function(res) {
 			if (!res || res.code !== 0) {
 				var detail = res && (res.stderr || res.stdout) ? String(res.stderr || res.stdout).trim() : '';
@@ -635,8 +683,52 @@ return view.extend({
 		return this.renderBoard('冰箱看板已重新生成。');
 	},
 
+	runBoardControl: function(script, successMessage) {
+		if (this.boardToggling)
+			return;
+
+		this.boardToggling = true;
+		this.updateBoardStatus(this.latestBoardStatus || emptyBoardStatus());
+
+		return fs.exec(script).then(L.bind(function(res) {
+			if (!res || res.code !== 0) {
+				var detail = res && (res.stderr || res.stdout) ? String(res.stderr || res.stdout).trim() : '';
+				ui.addNotification(null, E('div', {}, [
+					E('p', {}, [ '看板操作失败（退出码 %d）'.format(res ? (res.code || 0) : -1) ]),
+					detail ? E('pre', { 'style': 'white-space: pre-wrap' }, [ detail ]) : ''
+				]), 'error');
+				return;
+			}
+
+			ui.addNotification(null, E('p', {}, [ successMessage ]), 'info');
+		}, this)).catch(function(err) {
+			ui.addNotification(null, E('p', {}, [
+				'看板操作失败：%s'.format(err && err.message ? err.message : String(err))
+			]), 'error');
+		}).then(L.bind(function() {
+			this.boardToggling = false;
+			return this.refreshStatus().then(L.bind(function() {
+				// ui.createHandlerFn() re-enables the clicked button after this
+				// promise settles, so re-apply the correct enabled/disabled state
+				// on the next task.
+				window.setTimeout(L.bind(function() {
+					if (this.latestBoardStatus)
+						this.updateBoardStatus(this.latestBoardStatus);
+				}, this), 50);
+			}, this));
+		}, this));
+	},
+
+	handleBoardEnable: function() {
+		return this.runBoardControl(BOARD_ENABLE_SCRIPT, '看板已启用，冰箱看板已重新生成。');
+	},
+
+	handleBoardDisable: function() {
+		return this.runBoardControl(BOARD_DISABLE_SCRIPT, '看板已停用；Kindle 将在下次刷新时显示停用页。');
+	},
+
 	handleBoardSave: function() {
-		if (this.boardSaving)
+		if (this.boardSaving || this.boardToggling)
 			return;
 
 		var apiUrl = normalizeApiUrl(this.nodes.boardApiUrl.value) || DEFAULT_API_URL;
@@ -679,6 +771,13 @@ return view.extend({
 			this.nodes.boardApiUrl.value = apiUrl;
 
 			return this.reloadBoardContext(location).then(L.bind(function() {
+				if (!this.latestBoardStatus || this.latestBoardStatus.enabled === false) {
+					ui.addNotification(null, E('p', {}, [
+						'看板设置已保存；看板当前已停用。'
+					]), 'info');
+					return;
+				}
+
 				if (!this.latestBoardStatus || !this.latestBoardStatus.token) {
 					ui.addNotification(null, E('p', {}, [
 						'看板设置已保存；请先获取 Itemized API Token，再生成看板。'
@@ -702,7 +801,7 @@ return view.extend({
 	},
 
 	handlePairStart: function() {
-		if (this.pairing || this.boardSaving)
+		if (this.pairing || this.boardSaving || this.boardToggling)
 			return;
 
 		var apiUrl = normalizeApiUrl(this.nodes.boardApiUrl.value) || DEFAULT_API_URL;
@@ -802,6 +901,13 @@ return view.extend({
 				this.nodes.boardPairButton.textContent = '重新获取 Token';
 
 				return this.reloadBoardContext().then(L.bind(function() {
+					if (!this.latestBoardStatus || this.latestBoardStatus.enabled === false) {
+						ui.addNotification(null, E('p', {}, [
+							'Itemized API Token 已保存；看板当前已停用。'
+						]), 'info');
+						return;
+					}
+
 					return this.renderBoard('Itemized API Token 已保存，冰箱看板已重新生成。');
 				}, this));
 			}

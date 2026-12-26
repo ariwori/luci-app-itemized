@@ -25,7 +25,9 @@
 				"/etc/init.d/itemized disable": [ "exec" ],
 				"/usr/local/bin/itemized-kindle-render.sh": [ "exec" ],
 				"/usr/local/bin/itemized-kindle-pair-start.sh": [ "exec" ],
-				"/usr/local/bin/itemized-kindle-pair-poll.sh": [ "exec" ]
+				"/usr/local/bin/itemized-kindle-pair-poll.sh": [ "exec" ],
+				"/usr/local/bin/itemized-kindle-board-enable.sh": [ "exec" ],
+				"/usr/local/bin/itemized-kindle-board-disable.sh": [ "exec" ]
 			},
 			"uci": [ "itemized_kindle" ]
 		}

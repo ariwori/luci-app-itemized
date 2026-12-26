@@ -4,6 +4,8 @@
 
 这个页面只管理系统服务，不提供库存、分类、价格、标签等 Itemized 业务界面。
 
+![Itemized 服务管理](screenshots/itemized-service.png)
+
 ## 功能
 
 - 查看服务运行状态和进程 PID

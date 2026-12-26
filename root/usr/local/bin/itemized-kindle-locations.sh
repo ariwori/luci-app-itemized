@@ -2,25 +2,20 @@
 set -eu
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
-DB="${ITEMIZED_DB:-/srv/itemized/itemized.db}"
+. /usr/local/lib/itemized-kindle/luci-api.sh
 
-JSON="$(sqlite3 -json "$DB" <<'SQL'
-WITH RECURSIVE
-  tree(id, name, parent_id, is_freezer, path) AS (
-    SELECT id, name, parent_id, is_freezer, name
-    FROM locations
-    WHERE parent_id IS NULL
-    UNION ALL
-    SELECT l.id, l.name, l.parent_id, l.is_freezer,
-           tree.path || ' > ' || l.name
-    FROM locations l
-    JOIN tree ON l.parent_id = tree.id
-  )
-SELECT id, name, is_freezer, path
-FROM tree
-ORDER BY path COLLATE NOCASE, id;
-SQL
-)"
+API_URL="$(ik_api_url)"
+TOKEN="$(ik_api_token)" || {
+    echo "Itemized API token is not configured" >&2
+    exit 1
+}
 
-[ -n "$JSON" ] || JSON='[]'
-printf '%s\n' "$JSON" | jq -c .
+JSON="$(ik_api_curl -fsS --connect-timeout 5 --max-time 15 \
+    -H "Authorization: Bearer $TOKEN" \
+    -H 'Accept: application/json' \
+    "$API_URL/api/locations")" || exit 1
+
+printf '%s\n' "$JSON" | jq -c '
+    [ .locations[]? | {id, name, is_freezer, path: (.hierarchy_name // .name)} ]
+    | sort_by([ ((.path // "") | ascii_downcase), .id ])
+'

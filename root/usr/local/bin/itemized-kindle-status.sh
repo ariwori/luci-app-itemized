@@ -2,6 +2,7 @@
 set -u
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
+. /usr/local/lib/itemized-kindle/luci-api.sh
 
 PAGE=/srv/itemized-kindle/index.html
 CRONTAB=/etc/crontabs/root
@@ -11,6 +12,8 @@ updated=''
 cronjob=0
 crond=0
 nginx=0
+api=0
+token=0
 
 if [ -f "$PAGE" ]; then
     exists=1
@@ -29,5 +32,16 @@ if netstat -lnt 2>/dev/null | grep -q '[:.]8081[[:space:]]'; then
     nginx=1
 fi
 
-printf 'exists=%s\nupdated=%s\ncronjob=%s\ncrond=%s\nnginx=%s\n' \
-    "$exists" "$updated" "$cronjob" "$crond" "$nginx"
+API_TOKEN_VALUE=''
+if API_TOKEN_VALUE="$(ik_api_token 2>/dev/null)"; then
+    token=1
+    if ik_api_curl -fsS --connect-timeout 3 --max-time 5 -o /dev/null \
+        -H "Authorization: Bearer $API_TOKEN_VALUE" \
+        -H 'Accept: application/json' \
+        "$(ik_api_url)/api/locations"; then
+        api=1
+    fi
+fi
+
+printf 'exists=%s\nupdated=%s\ncronjob=%s\ncrond=%s\nnginx=%s\napi=%s\ntoken=%s\n' \
+    "$exists" "$updated" "$cronjob" "$crond" "$nginx" "$api" "$token"

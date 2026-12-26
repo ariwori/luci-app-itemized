@@ -13,14 +13,20 @@ chown root:root \
     /usr/share/luci/menu.d/luci-app-itemized.json \
     /usr/share/rpcd/acl.d/luci-app-itemized.json \
     /usr/local/bin/itemized-kindle-status.sh \
-    /usr/local/bin/itemized-kindle-locations.sh
+    /usr/local/bin/itemized-kindle-locations.sh \
+    /usr/local/bin/itemized-kindle-pair-start.sh \
+    /usr/local/bin/itemized-kindle-pair-poll.sh \
+    /usr/local/lib/itemized-kindle/luci-api.sh
 chmod 644 \
     /www/luci-static/resources/view/itemized.js \
     /usr/share/luci/menu.d/luci-app-itemized.json \
-    /usr/share/rpcd/acl.d/luci-app-itemized.json
+    /usr/share/rpcd/acl.d/luci-app-itemized.json \
+    /usr/local/lib/itemized-kindle/luci-api.sh
 chmod 755 \
     /usr/local/bin/itemized-kindle-status.sh \
-    /usr/local/bin/itemized-kindle-locations.sh
+    /usr/local/bin/itemized-kindle-locations.sh \
+    /usr/local/bin/itemized-kindle-pair-start.sh \
+    /usr/local/bin/itemized-kindle-pair-poll.sh
 rm -f /tmp/luci-indexcache*
 /etc/init.d/rpcd reload
 '

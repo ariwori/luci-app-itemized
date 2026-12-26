@@ -2,7 +2,7 @@
 
 给 ImmortalWrt / OpenWrt 的 LuCI 添加一个简单的 **Itemized 服务管理页**。
 
-这个页面只管理系统服务，不提供库存、分类、价格、标签等 Itemized 业务界面。
+这个页面只管理系统服务。
 
 ![Itemized 服务管理](screenshots/itemized-service.png)
 

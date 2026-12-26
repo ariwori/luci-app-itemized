@@ -104,7 +104,7 @@ return view.extend({
 		var page = E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, [ 'Itemized 服务管理' ]),
 			E('div', { 'class': 'cbi-map-descr' }, [
-				'仅管理 Itemized 系统服务的运行状态与开机自启，不涉及库存、分类、价格等业务内容。'
+				'管理 Itemized 系统服务的运行状态与开机自启。'
 			]),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, [ '服务状态' ]),

@@ -1,22 +1,31 @@
 {
 	"luci-app-itemized": {
-		"description": "Grant access to the Itemized service management page",
+		"description": "Grant access to the Itemized service and fridge dashboard management page",
 		"read": {
 			"ubus": {
-				"service": [ "list" ]
+				"service": [ "list" ],
+				"uci": [ "get", "changes" ]
 			},
 			"file": {
-				"/etc/init.d/itemized enabled": [ "exec" ]
-			}
+				"/etc/init.d/itemized enabled": [ "exec" ],
+				"/usr/local/bin/itemized-kindle-status.sh": [ "exec" ],
+				"/usr/local/bin/itemized-kindle-locations.sh": [ "exec" ]
+			},
+			"uci": [ "itemized_kindle" ]
 		},
 		"write": {
+			"ubus": {
+				"uci": [ "set", "add", "apply", "confirm" ]
+			},
 			"file": {
 				"/etc/init.d/itemized start": [ "exec" ],
 				"/etc/init.d/itemized stop": [ "exec" ],
 				"/etc/init.d/itemized restart": [ "exec" ],
 				"/etc/init.d/itemized enable": [ "exec" ],
-				"/etc/init.d/itemized disable": [ "exec" ]
-			}
+				"/etc/init.d/itemized disable": [ "exec" ],
+				"/usr/local/bin/itemized-kindle-render.sh": [ "exec" ]
+			},
+			"uci": [ "itemized_kindle" ]
 		}
 	}
 }

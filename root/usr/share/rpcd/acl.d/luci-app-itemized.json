@@ -1,15 +1,20 @@
 {
 	"luci-app-itemized": {
-		"description": "Grant access to the Itemized service management page",
+		"description": "Grant access to the Itemized service management page and root certificate download",
 		"read": {
 			"ubus": {
-				"service": [ "list" ]
+				"service": [ "list" ],
+				"file": [ "read", "exec" ]
 			},
 			"file": {
-				"/etc/init.d/itemized enabled": [ "exec" ]
+				"/etc/init.d/itemized enabled": [ "exec" ],
+				"/etc/nginx/certs/itemized-ca.crt": [ "read" ]
 			}
 		},
 		"write": {
+			"ubus": {
+				"file": [ "exec" ]
+			},
 			"file": {
 				"/etc/init.d/itemized start": [ "exec" ],
 				"/etc/init.d/itemized stop": [ "exec" ],

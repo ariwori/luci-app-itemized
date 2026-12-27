@@ -7,6 +7,8 @@
 
 const SERVICE_NAME = 'itemized';
 const INIT_SCRIPT = '/etc/init.d/itemized';
+const ROOT_CA_CERT_PATH = '/etc/nginx/certs/itemized-ca.crt';
+const ROOT_CA_CERT_NAME = 'itemized-ca.crt';
 
 const callServiceList = rpc.declare({
 	object: 'service',
@@ -40,6 +42,17 @@ function getAutostart() {
 	});
 }
 
+function getRootCertificate() {
+	return fs.read(ROOT_CA_CERT_PATH).then(function(pem) {
+		if (!pem || !String(pem).trim())
+			return { available: false, pem: null };
+
+		return { available: true, pem: String(pem) };
+	}).catch(function() {
+		return { available: false, pem: null };
+	});
+}
+
 function setBadge(el, text, kind) {
 	if (!el)
 		return;
@@ -57,23 +70,28 @@ function setBadge(el, text, kind) {
 
 return view.extend({
 	load: function() {
-		return Promise.all([ getServiceInfo(), getAutostart() ]);
+		return Promise.all([ getServiceInfo(), getAutostart(), getRootCertificate() ]);
 	},
 
 	render: function(data) {
 		var self = this;
 		var state = (data && data[0]) || { running: false, pid: null, env: {} };
 		var autostart = !!(data && data[1]);
+		var rootCert = (data && data[2]) || { available: false, pem: null };
 
 		this.nodes = {
 			status: E('span', { 'id': 'itemized-service-status' }),
 			pid: E('span', { 'id': 'itemized-service-pid' }),
 			autostart: E('span', { 'id': 'itemized-service-autostart' }),
-			url: E('a', { 'id': 'itemized-service-url', 'target': '_blank', 'rel': 'noopener noreferrer' })
+			url: E('a', { 'id': 'itemized-service-url', 'target': '_blank', 'rel': 'noopener noreferrer' }),
+			rootCertStatus: E('span', { 'id': 'itemized-root-cert-status' })
 		};
 
 		this.baseUrl = '';
+		this.rootCert = rootCert;
 		this.updateStatus(state, autostart);
+		setBadge(this.nodes.rootCertStatus, rootCert.available ? '可用' : '不可用',
+			rootCert.available ? 'ok' : 'error');
 
 		function actionButton(label, method, arg, style) {
 			return E('button', {
@@ -101,10 +119,14 @@ return view.extend({
 			])
 		]);
 
+		var rootCertDownload = actionButton('下载根证书', 'handleDownloadCertificate', null, 'apply');
+		rootCertDownload.disabled = !rootCert.available;
+		rootCertDownload.title = rootCert.available ? '' : '根证书不可用';
+
 		var page = E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, [ 'Itemized 服务管理' ]),
 			E('div', { 'class': 'cbi-map-descr' }, [
-				'仅管理 Itemized 系统服务的运行状态与开机自启，不涉及库存、分类、价格等业务内容。'
+				'管理 Itemized 系统服务的运行状态与开机自启。'
 			]),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, [ '服务状态' ]),
@@ -134,6 +156,43 @@ return view.extend({
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, [ '服务操作' ]),
 				links
+			]),
+			E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, [ 'HTTPS 根证书' ]),
+				E('div', { 'class': 'cbi-section-descr' }, [
+					'下载 Itemized 本地 HTTPS 根证书，便于手机、平板或电脑信任此路由器提供的 HTTPS 地址。该文件是公开的根证书，不包含私钥。'
+				]),
+				E('table', { 'class': 'table' }, [
+					E('tr', { 'class': 'tr' }, [
+						E('td', { 'class': 'td', 'style': 'width: 180px' }, [ '证书文件' ]),
+						E('td', { 'class': 'td' }, [ ROOT_CA_CERT_PATH ])
+					]),
+					E('tr', { 'class': 'tr' }, [
+						E('td', { 'class': 'td' }, [ '状态' ]),
+						E('td', { 'class': 'td' }, [ this.nodes.rootCertStatus ])
+					]),
+					E('tr', { 'class': 'tr' }, [
+						E('td', { 'class': 'td' }, [ '下载' ]),
+						E('td', { 'class': 'td' }, [ rootCertDownload ])
+					])
+				]),
+				E('details', { 'style': 'margin-top: 12px' }, [
+					E('summary', {}, [ '设备安装提示' ]),
+					E('ul', {}, [
+						E('li', {}, [
+							'iPhone / iPad：下载后打开“设置 → 已下载描述文件”安装，再到“设置 → 通用 → 关于本机 → 证书信任设置”开启完全信任。'
+						]),
+						E('li', {}, [
+							'Android：打开“设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书”，选择 itemized-ca.crt。不同厂商的菜单名称可能略有不同。'
+						]),
+						E('li', {}, [
+							'Windows：双击 itemized-ca.crt，选择“安装证书”，导入“受信任的根证书颁发机构”；macOS 可导入“系统”钥匙串并设为始终信任。'
+						]),
+						E('li', {}, [
+							'请只在可信的个人设备上安装，安装后重新打开浏览器或相关应用。'
+						])
+					])
+				])
 			])
 		]);
 
@@ -207,6 +266,32 @@ return view.extend({
 	handleAutostart: function(action) {
 		return this.runInitAction(action,
 			action === 'enable' ? '已启用 Itemized 开机自启。' : '已禁用 Itemized 开机自启。');
+	},
+
+	handleDownloadCertificate: function() {
+		if (!this.rootCert || !this.rootCert.available) {
+			ui.addNotification(null, E('p', {}, [
+				'根证书不可用，请确认 %s 存在。'.format(ROOT_CA_CERT_PATH)
+			]), 'error');
+			return;
+		}
+
+		var url = URL.createObjectURL(new Blob([ this.rootCert.pem ], {
+			type: 'application/x-x509-ca-cert'
+		}));
+		var link = E('a', {
+			'href': url,
+			'download': ROOT_CA_CERT_NAME,
+			'style': 'display:none'
+		});
+
+		document.body.appendChild(link);
+		link.click();
+		document.body.removeChild(link);
+
+		window.setTimeout(function() {
+			URL.revokeObjectURL(url);
+		}, 60000);
 	},
 
 	handleSaveApply: null,
